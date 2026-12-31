@@ -1,5 +1,9 @@
 # 在线文档运行时导出工具（doc-grabber）
 
+
+> **对于腾讯文档的表格，支持自动扫描并使用已安装的Chrome / Edge**
+
+
 > **腾讯文档导出 / 飞书文档导出**工具 —— 把腾讯文档在线表格、飞书多维表格（Bitable）一键导出为本地 Excel（`.xlsx`）。基于 Python + Playwright 的浏览器运行时导出方案。
 >
 > 关键词：腾讯文档导出、飞书文档导出、腾讯文档下载、飞书多维表格导出、在线表格导出 Excel、Tencent Docs export、Feishu Bitable export。
