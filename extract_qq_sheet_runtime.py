@@ -123,6 +123,7 @@ from __future__ import annotations
 
 # 用于生成 manifest 输出。
 import json
+import os
 
 # 用于生成默认导出目录名中的时间戳。
 from datetime import datetime
@@ -760,10 +761,55 @@ def export_runtime_workbook(
     return path
 
 
-# 用默认 Playwright Chromium 启动浏览器。
+# 扫描 Windows / 常见环境中已安装的 Chrome 或 Edge 可执行文件路径。
+def _find_local_browser_executables() -> list[str]:
+    env_vars = ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA")
+    roots = [Path(os.environ[k]) for k in env_vars if os.environ.get(k)]
+    relative_candidates = (
+        Path("Google/Chrome/Application/chrome.exe"),
+        Path("Microsoft/Edge/Application/msedge.exe"),
+    )
+
+    found: list[str] = []
+    for root in roots:
+        for rel in relative_candidates:
+            candidate = root / rel
+            if candidate.is_file():
+                resolved = str(candidate)
+                if resolved not in found:
+                    found.append(resolved)
+    return found
+
+
+# 优先使用 Playwright 自带 Chromium；缺失时回退到本地已安装的 Chrome 或 Edge。
 def _launch_browser(playwright: Playwright):
-    # 不再手动指定 Google Chrome 路径，直接走 Playwright 安装好的 Chromium。
-    return playwright.chromium.launch(headless=True)
+    launch_kwargs = {"headless": True}
+
+    try:
+        return playwright.chromium.launch(**launch_kwargs)
+    except Exception as primary_err:
+        errors = [f"default chromium: {primary_err}"]
+
+        # 先尝试 Playwright 的 channel 机制（自动匹配本机安装的 Chrome / Edge）。
+        for channel in ("chrome", "msedge"):
+            try:
+                return playwright.chromium.launch(channel=channel, **launch_kwargs)
+            except Exception as err:
+                errors.append(f"channel={channel}: {err}")
+
+        # 兜底直接指定常见安装路径下的可执行文件。
+        for exe_path in _find_local_browser_executables():
+            try:
+                return playwright.chromium.launch(
+                    executable_path=exe_path, **launch_kwargs
+                )
+            except Exception as err:
+                errors.append(f"executable_path={exe_path}: {err}")
+
+        raise RuntimeError(
+            "无法启动 Playwright 浏览器，且未找到可用的本地 Chrome/Edge：\n"
+            + "\n".join(errors)
+        ) from primary_err
 
 
 # 从页面里执行 manifest 脚本。
